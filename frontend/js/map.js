@@ -90,14 +90,15 @@ class AQIMap {
             const color = Utils.getAQIColor(station.aqi);
             const category = Utils.getAQICategory(station.aqi);
             
-            const marker = L.circleMarker([station.lat, station.lon], {
-                radius: 8,
-                fillColor: color,
-                color: '#fff',
-                weight: 2,
-                opacity: 1,
-                fillOpacity: 0.8,
-                className: `aqi-station ${category}` 
+            const marker = L.marker([station.lat, station.lon], {
+                icon: L.divIcon({
+                    className: 'aqi-station-marker',
+                    html: `<div class="aqi-circle ${category}" style="background-color: ${color};">
+                        <span class="aqi-number">${station.aqi}</span>
+                    </div>`,
+                    iconSize: [24, 24],
+                    iconAnchor: [12, 12]
+                })
             }).addTo(this.map);
             
             marker.bindPopup(`

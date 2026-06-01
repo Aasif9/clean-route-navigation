@@ -39,9 +39,19 @@ class AQIAPI {
         }
     }
  
-    async getStations() {
+    async getStations(centerLat = null, centerLon = null, radiusKm = 10, maxStations = 30) {
         try {
-            return await this.request('/stations');
+            let endpoint = '/stations';
+            if (centerLat !== null && centerLon !== null) {
+                const params = new URLSearchParams({
+                    center_lat: centerLat,
+                    center_lon: centerLon,
+                    radius_km: radiusKm,
+                    max_stations: maxStations
+                });
+                endpoint += `?${params}`;
+            }
+            return await this.request(endpoint);
         } catch (error) {
             throw new Error(`Failed to fetch AQI stations: ${error.message}`);
         }

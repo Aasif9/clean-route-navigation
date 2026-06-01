@@ -2,6 +2,7 @@ from flask import Flask, jsonify, request
 from flask_cors import CORS
 import pickle
 import os
+import math
 from aqi_service import AQIInterpolator
 from simple_router import SimplePollutionRouter
 
@@ -59,20 +60,70 @@ def initialize_system():
 def home():
     return f"Kolkata AQI Routing - {data_source.upper()} Data Version"
  
+def haversine_distance(lat1, lon1, lat2, lon2):
+    """Calculate distance between two points in kilometers using Haversine formula"""
+    R = 6371  # Earth's radius in kilometers
+    
+    lat1_rad = math.radians(lat1)
+    lat2_rad = math.radians(lat2)
+    lon1_rad = math.radians(lon1)
+    lon2_rad = math.radians(lon2)
+    
+    dlat = lat2_rad - lat1_rad
+    dlon = lon2_rad - lon1_rad
+    
+    a = math.sin(dlat/2)**2 + math.cos(lat1_rad) * math.cos(lat2_rad) * math.sin(dlon/2)**2
+    c = 2 * math.atan2(math.sqrt(a), math.sqrt(1-a))
+    
+    return R * c
+
 @app.route('/stations')
 def get_stations():
-    """Get all REAL AQI stations from WAQI"""
+    """Get REAL AQI stations from WAQI, optionally filtered by radius"""
     if not interpolator:
         return jsonify({'error': 'System not initialized'}), 500
     
     try:
         station_info = interpolator.get_station_info()
+        stations = station_info['stations']
+        
+        # Get optional filtering parameters
+        center_lat = request.args.get('center_lat', type=float)
+        center_lon = request.args.get('center_lon', type=float)
+        radius_km = request.args.get('radius_km', 10, type=float)
+        max_stations = request.args.get('max_stations', 30, type=int)
+        
+        # Filter by radius if center coordinates provided
+        if center_lat is not None and center_lon is not None:
+            filtered_stations = []
+            for station in stations:
+                distance = haversine_distance(
+                    center_lat, center_lon,
+                    station['lat'], station['lon']
+                )
+                if distance <= radius_km:
+                    filtered_stations.append({
+                        **station,
+                        'distance_km': round(distance, 2)
+                    })
+            
+            # Sort by distance and limit to max_stations
+            filtered_stations.sort(key=lambda x: x['distance_km'])
+            stations = filtered_stations[:max_stations]
+        
         return jsonify({
-            'stations': station_info['stations'],
-            'total_stations': station_info['total_stations'],
+            'stations': stations,
+            'total_stations': len(stations),
             'aqi_range': station_info['aqi_range'],
             'average_aqi': station_info['average_aqi'],
-            'data_source': 'real'
+            'data_source': 'real',
+            'filtered': center_lat is not None and center_lon is not None,
+            'filter_params': {
+                'center_lat': center_lat,
+                'center_lon': center_lon,
+                'radius_km': radius_km,
+                'max_stations': max_stations
+            } if center_lat is not None else None
         })
     except Exception as e:
         return jsonify({'error': f'Failed to get stations: {str(e)}'}), 500
@@ -119,6 +170,17 @@ def get_clean_route():
         # Get clean route waypoints with AQI
         clean_waypoints = path_to_coords_with_aqi(clean_path)
         
+        # Include AQI details in fast route analysis for frontend display
+        fast_analysis_filtered = {
+            'total_distance_km': fast_analysis['total_distance_km'],
+            'total_travel_time_min': fast_analysis['total_travel_time_min'],
+            'average_aqi': fast_analysis.get('average_aqi', 0),
+            'max_aqi': fast_analysis.get('max_aqi', 0),
+            'min_aqi': fast_analysis.get('min_aqi', 0),
+            'pollution_exposure': fast_analysis.get('pollution_exposure', 0),
+            'aqi_samples': fast_analysis.get('aqi_samples', 0)
+        }
+        
         return jsonify({
             'clean_route': {
                 'waypoints': clean_waypoints,
@@ -128,7 +190,7 @@ def get_clean_route():
             'fast_route': {
                 'coordinates': [[graph.nodes[node]['y'], graph.nodes[node]['x']] for node in fast_path],
                 'node_count': len(fast_path),
-                'analysis': fast_analysis
+                'analysis': fast_analysis_filtered
             },
             'comparison': {
                 'distance_increase_percent': (
@@ -137,7 +199,7 @@ def get_clean_route():
                 ),
                 'aqi_improvement': (
                     fast_analysis['average_aqi'] - clean_analysis['average_aqi']
-                )
+                ) if 'average_aqi' in fast_analysis else 0
             },
             'status': 'success',
             'data_source': 'real'

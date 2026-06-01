@@ -51,7 +51,7 @@ class RealAQIFetcher:
         # Center: 22.5726, 88.3639
         # 10km ≈ 0.09 degrees
         if not bounds:
-            bounds = "22.4826,88.2739,22.6626,88.4539"  # 10km radius
+            bounds = "22.480,88.270,22.660,88.460"  # 10km radius area
         
         url = f"https://api.waqi.info/v2/map/bounds/?latlng={bounds}&token={self.token}"
         

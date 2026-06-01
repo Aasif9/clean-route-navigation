@@ -95,7 +95,10 @@ class AQIRouteApp {
  
     async loadAQIStations() {
         try {
-            const data = await this.api.getStations();
+            // Use Kolkata center as default for filtering stations within 10km
+            const centerLat = 22.5725;
+            const centerLon = 88.3635;
+            const data = await this.api.getStations(centerLat, centerLon, 10, 30);
             
             // Update map
             this.map.addAQIStations(data.stations);
@@ -106,7 +109,7 @@ class AQIRouteApp {
             // Update status
             document.getElementById('stationCount').textContent = data.total_stations;
             
-            console.log(`Loaded ${data.total_stations} AQI stations`);
+            console.log(`Loaded ${data.total_stations} AQI stations within 10km of Kolkata center`);
         } catch (error) {
             Utils.showError(error.message);
         }
